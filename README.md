@@ -42,7 +42,14 @@ its values using the table in Section 3).
   re-synced every 60 seconds, ticking every second.
 - Hero video: still behind frosted glass on load; hover or tap to play,
   tap again or move the mouse away and it must STOP (pause + back to
-  frame 0), not pause.
+  frame 0), not pause. 6.5s after it starts playing the frost fades back
+  in on its own (revealing is instant, no fade out; the video is 8.5s, so
+  the last two seconds stay covered and the loop point is never seen).
+- Buffer gate: the overlay only lifts once the video is fully downloaded
+  to cache; a tap or hover before that does nothing. The video is cached
+  30 days (nginx mp4 rule), so a repeat visit plays from cache with no
+  re-download. No grey tap flash on mobile (page-wide
+  -webkit-tap-highlight-color: transparent).
 - Theme: **no toggle button** — it only follows the system
   `prefers-color-scheme`, like Bing's "System default"; when the system
   changes, it changes.
@@ -85,8 +92,8 @@ automatically, so you do not need to work out the next reset date.
 Hero assets: `images/hero-video.mp4` and `images/forest-poster.jpg`
 ship with the template. You can replace them with your own — either
 overwrite the files keeping the same names, or change the paths in the
-template (`images/hero-video.mp4?v=5` / `images/forest-poster.jpg?v=5`;
-`?v=5` is a cache-buster, bump the number when you swap assets so
+template (`images/hero-video.mp4?v=8` / `images/forest-poster.jpg?v=8`;
+`?v=8` is a cache-buster, bump the number when you swap assets so
 visitors' browsers do not keep showing the old ones).
 
 ## 4. Deployment steps (in order)
@@ -108,7 +115,7 @@ visitors' browsers do not keep showing the old ones).
 - The page is purely static and needs no backend; but the clock reads
   server time from the Date header, so it must be accessed over HTTP(S)
   — opening the file directly from disk leaves the clock without a time.
-- `?v=5` is the assets' cache-buster; bump the number after swapping
+- `?v=8` is the assets' cache-buster; bump the number after swapping
   the video or poster, or visitors' browsers may keep showing the old
   ones.
 - Templates are snapshots: after `token-quota.html` changes, regenerate

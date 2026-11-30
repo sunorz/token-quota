@@ -22,6 +22,9 @@
         color: #1d1d1f;     /* label */
         padding: 48px 16px 64px;
         -webkit-font-smoothing: antialiased;
+        /* No grey tap flash anywhere on the page (mobile). The quota cards
+           already set this on themselves; body makes it page-wide. */
+        -webkit-tap-highlight-color: transparent;
     }
     .wrap { max-width: 560px; margin: 0 auto; }
     h1 {
@@ -45,7 +48,7 @@
            behind the video, so it survives even if the video element or its
            poster frame drops out when the theme toggles (iOS
            backdrop-filter/video compositing glitch on re-render). */
-        background: url(images/forest-poster.jpg?v=5) center 50% / cover no-repeat;
+        background: url(images/forest-poster.jpg?v=8) center 50% / cover no-repeat;
     }
     .hero video {
         display: block;
@@ -76,8 +79,10 @@
         gap: 8px;
         padding-left: 28px;
         /* Frosted glass (restored): blur + tint cover the photo; hover (mouse)
-           or tap (touch) fades the whole overlay + clock away to reveal the
-           clear photo, and moving away / tapping elsewhere restores it. */
+           or tap (touch) hides the whole overlay + clock instantly to reveal
+           the clear photo, and moving away / tapping elsewhere fades it back
+           in. Fade-in only: the overlay appears with a fade, disappears
+           instantly (no fade-out). */
         background: rgba(0, 0, 0, 0.28);
         /* Own compositor layer: without it iOS can drop the
            backdrop-filter (the frost) when a theme switch restyles
@@ -98,6 +103,7 @@
         backdrop-filter: blur(0px) saturate(1);
         -webkit-backdrop-filter: blur(0px) saturate(1);
         pointer-events: none;
+        transition: none;
     }
     .hero-date {
         font-size: 15px;
@@ -143,24 +149,33 @@
         gap: 16px;
     }
     /* Status dot, same idea as the security dashboard's: green by default,
-       breathing slowly like an old phone's notification LED — 4.6s a cycle. */
+       blinking like an old phone's notification LED — it fades softly
+       between on and off (the hard snap is gone now that the rate runs in
+       7 steps). The blink period is set per card by JS (see paintDotRates):
+       the nearer the card's reset, the slower it blinks — 1s here is only
+       the fallback before JS runs. A card within 30 days of its expiry
+       shows a yellow dot instead. */
     .status-dot {
         flex: 0 0 auto;
         width: 8px;
         height: 8px;
         border-radius: 50%;
         background: #34c759; /* systemGreen */
-        animation: breathe 4.6s ease-in-out infinite;
+        animation: blink 1s ease-in-out infinite;
     }
-    @keyframes breathe {
-        0%, 100% { opacity: .35; transform: scale(1); }
-        50% { opacity: 1; transform: scale(1.15); }
+    .status-dot.warn {
+        background: #ffcc00; /* systemYellow */
+    }
+    @keyframes blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: .15; }
     }
     .status-dot.dead {
-        /* Expired: no breathing, just a faint steady green — like the power
-           is off. Same dim level as the bottom of the breathing cycle. */
+        /* Expired: the dot is hidden entirely — but it keeps its 8px slot
+           (visibility, not display) so the titles stay aligned with the
+           reset row below, which is indented 24px for the dot + gap. */
         animation: none;
-        opacity: .35;
+        visibility: hidden;
     }
     .titles { flex: 1 1 auto; min-width: 0; }
     .software {
@@ -249,6 +264,7 @@
         .reset-label { color: #98989f; }
         .countdown { background: rgba(120, 120, 128, .24); color: rgba(255, 255, 255, .87); }
         .status-dot { background: #30d158; }
+        .status-dot.warn { background: #ffd60a; }
         /* Dark spec: no pure-white text — the 56px clock is the biggest
            light area on the page, so it drops to 87% white like the
            body text. */
@@ -286,8 +302,8 @@
 <div class="wrap">
     <h1>Token Quota</h1>
     <div class="hero">
-        <video src="images/hero-video.mp4?v=5" poster="images/forest-poster.jpg?v=5" muted loop playsinline webkit-playsinline preload="auto"></video>
-        <img class="hero-fallback" src="images/forest-poster.jpg?v=5" alt="" aria-hidden="true">
+        <video src="images/hero-video.mp4?v=8" poster="images/forest-poster.jpg?v=8" muted loop playsinline webkit-playsinline preload="auto"></video>
+        <img class="hero-fallback" src="images/forest-poster.jpg?v=8" alt="" aria-hidden="true">
         <div class="hero-glass">
             <div class="hero-date" id="hero-date"></div>
             <div class="hero-time" id="hero-time"></div>
@@ -314,11 +330,10 @@
 // cycle right away; 10 seconds later the chip crossfades back and the
 // card drops to wherever its new reset time belongs in the order —
 // not necessarily the bottom.
-// After a card's expires moment, the status dot stops breathing and stays
-// a faint steady green (like the power is off), the chip crossfades to an
-// hourglass ⌛ with no background behind it, the Next reset row shows the
-// expiry moment itself and stops rolling over, and the card sinks to the
-// bottom.
+// After a card's expires moment, the status dot is hidden entirely, the
+// chip crossfades to an hourglass ⌛ with no background behind it, the Next
+// reset row shows the expiry moment itself and stops rolling over, and the
+// card sinks to the bottom.
 // The label follows the value: a card counting toward a reset says
 // "Next reset"; one counting toward its expiry says "Expires"; a dead
 // card says "Expired". When the expiry comes before the next reset, the
@@ -466,7 +481,40 @@ const items = CARDS
             : effectiveTarget(a, now) - effectiveTarget(b, now);
     });
 
-for (const c of items) {
+// Dot color and blink rate, one rule for every card (no per-card
+// overrides): a card with an expiry date turns its dot yellow once the
+// expiry is within 30 days, and stays green before that; a card with no
+// expiry is green for good. The blink period has 7 steps, 0.25s-2s, one
+// step per whole day left until the card's target (the next reset, or the
+// expiry if it comes first): 7 days left blinks fastest (0.25s), 1 day
+// left slowest (2s). The nearer the reset, the lower the frequency. The
+// duration only changes when the card crosses a whole-day boundary, so
+// it is cheap to re-derive every minute — changing it restarts the
+// animation, so it must not be touched on every tick.
+const DOT_WARN_MS = 30 * 864e5;
+const DOT_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2];
+function dotPeriod(c, now) {
+    const days = (effectiveTarget(c, now).getTime() - now) / 864e5;
+    const step = Math.min(7, Math.max(1, 7 - Math.floor(days)));
+    return DOT_STEPS[step - 1];
+}
+function paintDotRatesFor(el, now, n) {
+    const c = el._quota;
+    el._dot.classList.toggle('warn', !!c.expires && (c.expires.getTime() - now) <= DOT_WARN_MS);
+    if (el._expired) return;
+    const p = dotPeriod(c, now);
+    if (el._dotRate !== p) {
+        el._dotRate = p;
+        el._dot.style.animationDuration = p + 's';
+        el._dot.style.animationDelay = (-(el._dotIndex * p / n)).toFixed(2) + 's';
+    }
+}
+function paintDotRates(now) {
+    const cards = document.querySelectorAll('.card');
+    cards.forEach(el => paintDotRatesFor(el, now, cards.length));
+}
+
+for (const [i, c] of items.entries()) {
     const el = document.createElement('div');
     el.className = 'card';
     el.innerHTML =
@@ -486,9 +534,11 @@ for (const c of items) {
     el._cd = el.querySelector('.countdown');
     el._rt = el.querySelector('.reset-time');
     el._dot = el.querySelector('.status-dot');
-    // Same 4.6s breathing cycle for every card, but each dot starts at a
-    // random point in the cycle, so they never pulse in lockstep
-    el._dot.style.animationDelay = (-Math.random() * 4.6).toFixed(2) + 's';
+    // Each dot starts at an evenly spaced point in its own blink cycle
+    // (card i starts i/N of a cycle in), so the phases stay visibly apart
+    // and never pulse in lockstep. The rate itself comes from paintDotRates.
+    el._dotIndex = i;
+    paintDotRatesFor(el, Date.now(), items.length);
     el._rtLabel = el.querySelector('.reset-label');
     // The reset moment shown on the card. It jumps to the following cycle the
     // instant the countdown ends, while _target (used for sorting) only
@@ -651,6 +701,7 @@ function refresh() {
     document.querySelectorAll('.card').forEach(el => renderCard(el, now));
     sortCards();
     paintColors();
+    paintDotRates(now);
 }
 refresh();
 // Re-derive from the current time every minute
@@ -727,7 +778,8 @@ if (darkMode.addEventListener) darkMode.addEventListener('change', paintColors);
         palette();
         last = -100;
     }
-    function paint(t) {
+    function paint(elapsedSeconds) {
+        var t = elapsedSeconds * 4;
         var pixels = img.data, unit = Math.max(w,h), drift = t*.006;
         var compact = window.innerWidth <= 600;
         for (var y=0;y<h;y++) {
@@ -800,18 +852,37 @@ setInterval(syncServerTime, 60000);
 // clock, revealing the clear video. Moving away / tapping elsewhere restores it.
 // The video is still on load; it only plays (looping) while revealed, and
 // stops — pause + back to the first frame, not just pause — when hidden.
+// Auto-hide: 6.5s after the reveal the overlay fades back in on its own
+// (the video is 8.5s, so the last two seconds stay covered and the loop point
+// is never seen). Hiding early clears the timer, so it never fires late.
+// Buffer gate: the overlay only lifts once the video is fully downloaded
+// to cache (buffered to the end) and can play straight through; a tap or
+// hover before that does nothing and the mask stays.
 (function() {
     var hero = document.querySelector('.hero');
     if (!hero) return;
     var vid = hero.querySelector('video');
+    var revealTimer = null;
+    function clearRevealTimer() {
+        if (revealTimer !== null) { clearTimeout(revealTimer); revealTimer = null; }
+    }
     function playVid() {
         if (!vid || hero.classList.contains('hero--no-video')) return;
         var p = vid.play();
         if (p) p.catch(function(err) {
             if (err && err.name === 'NotSupportedError') useStaticFallback();
         });
+        clearRevealTimer();
+        revealTimer = setTimeout(function() {
+            revealTimer = null;
+            if (hero.classList.contains('hero--revealed')) {
+                hero.classList.remove('hero--revealed');
+                stopVid();
+            }
+        }, 6500);
     }
     function stopVid() {
+        clearRevealTimer();
         if (!vid) return;
         vid.pause();
         vid.currentTime = 0;
@@ -828,19 +899,43 @@ setInterval(syncServerTime, 60000);
     // on the first frame: show the static image, never an error, never a
     // half-playing video.
     function useStaticFallback() { hero.classList.add('hero--no-video'); }
+    // True only when the whole file is in cache: the last buffered range
+    // reaches the end of the video, so it can play directly with no
+    // mid-play buffering.
+    function isFullyBuffered() {
+        if (!vid) return false;
+        var d = vid.duration;
+        if (!isFinite(d) || d <= 0) return false;
+        var b = vid.buffered;
+        if (!b || b.length === 0) return false;
+        return b.end(b.length - 1) >= d - 0.1;
+    }
+    // Reveal only when the video is ready to play straight through.
+    // The static fallback (video cannot play at all) is exempt: it shows
+    // the poster image, which needs no buffering.
+    function tryReveal() {
+        if (!hero.classList.contains('hero--no-video') && !isFullyBuffered()) return false;
+        hero.classList.add('hero--revealed');
+        playVid();
+        return true;
+    }
     if (vid) {
         vid.addEventListener('error', useStaticFallback);
         if (vid.canPlayType && vid.canPlayType('video/mp4; codecs="avc1.42E01E"') === '') useStaticFallback();
     }
     var finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     if (finePointer) {
-        hero.addEventListener('mouseenter', function() { hero.classList.add('hero--revealed'); playVid(); });
+        hero.addEventListener('mouseenter', function() { tryReveal(); });
         hero.addEventListener('mouseleave', function() { hero.classList.remove('hero--revealed'); stopVid(); });
     } else {
         hero.addEventListener('click', function(e) {
             e.stopPropagation();
-            hero.classList.toggle('hero--revealed');
-            if (hero.classList.contains('hero--revealed')) playVid(); else stopVid();
+            if (hero.classList.contains('hero--revealed')) {
+                hero.classList.remove('hero--revealed');
+                stopVid();
+            } else {
+                tryReveal();
+            }
         });
         document.addEventListener('click', function(e) {
             if (!hero.contains(e.target)) { hero.classList.remove('hero--revealed'); stopVid(); }
