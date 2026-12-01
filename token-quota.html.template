@@ -428,10 +428,10 @@ function countdownText(t, now) {
 }
 
 function fmtCountdown(ms) {
-    // "09:58.123" — minutes : seconds . milliseconds
+    // "09:58:12" — minutes : seconds : centiseconds, two digits each
     const p2 = n => String(n).padStart(2, '0');
     return p2(Math.floor(ms / 60000)) + ':' + p2(Math.floor(ms % 60000 / 1000)) +
-        '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
+        ':' + p2(Math.floor(ms % 1000 / 10));
 }
 
 // One color per AI, always the same color for the same AI.
@@ -707,7 +707,7 @@ refresh();
 // Re-derive from the current time every minute
 setInterval(refresh, 60000);
 
-// Fast tick for the final 10 minutes: millisecond countdown, the emoji at
+// Fast tick for the final 10 minutes: the centisecond countdown, the emoji at
 // zero, and the sink 10 seconds later
 function tick() {
     const now = Date.now();
