@@ -353,10 +353,10 @@
 // expiry is the target — there is no next reset at all.
 // ============================================================
 const CARDS = [
-    { software: "__SOFTWARE_1__", ai: "__AI_1__", start: "__START_1__", cycle: "__CYCLE_1__" },
-    { software: "__SOFTWARE_2__", ai: "__AI_2__", start: "__START_2__", cycle: "__CYCLE_2__" },
-    { software: "__SOFTWARE_3__", ai: "__AI_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__", cls: "gpt" },
-    { software: "__SOFTWARE_4__", ai: "__AI_4__", start: "__START_4__", cycle: "__CYCLE_4__" },
+    { software: "__APP_1__", ai: "__AGENT_1__", start: "__START_1__", cycle: "__CYCLE_1__" },
+    { software: "__APP_2__", ai: "__AGENT_2__", start: "__START_2__", cycle: "__CYCLE_2__" },
+    { software: "__APP_3__", ai: "__AGENT_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__", cls: "gpt" },
+    { software: "__APP_4__", ai: "__AGENT_4__", start: "__START_4__", cycle: "__CYCLE_4__" },
     // { software: "App name", ai: "AI name", start: "2027-01-01 00:00:00", cycle: "7d" },
 ];
 
