@@ -1004,6 +1004,6 @@ setInterval(syncServerTime, 60000);
 
 </script>
 <footer class="page-footer">© 2026 Sunplace</footer>
-<div style="text-align:center;padding:8px 0 16px;"><img src="/i-create-ai-do.png?v=1" alt="I create, AI do" style="height:16px;width:auto;"></div>
+<div style="position:relative;z-index:1;text-align:center;padding:8px 0 16px;"><img src="/i-create-ai-do.png?v=1" alt="I create, AI do" style="height:16px;width:auto;"></div>
 </body>
 </html>
