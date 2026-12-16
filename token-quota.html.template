@@ -166,16 +166,21 @@
     .status-dot.warn {
         background: #ffcc00; /* systemYellow */
     }
+    .status-dot.red {
+        background: #ff3b30; /* systemRed */
+    }
     @keyframes blink {
         0%, 100% { opacity: 1; }
         50% { opacity: .15; }
     }
     .status-dot.dead {
-        /* Expired: the dot is hidden entirely — but it keeps its 8px slot
-           (visibility, not display) so the titles stay aligned with the
-           reset row below, which is indented 24px for the dot + gap. */
+        /* Expired: the dot stops blinking and turns pale red. */
         animation: none;
-        visibility: hidden;
+        background: #ffc4be;
+    }
+    .card.expired .countdown .layer.party {
+        /* Expired: the hourglass turns gray (desaturate the emoji). */
+        filter: grayscale(1);
     }
     .titles { flex: 1 1 auto; min-width: 0; }
     .software {
@@ -227,7 +232,9 @@
     }
     /* A dead card's expiry time is red — here, and only here, red means
        something: the time is over. Same dusty red as the palette. */
-    .reset-time.expired { color: #bc5f5f; }
+    .reset-time.expiry { color: #d97a7a; }
+    .reset-time.expired { color: #1d1d1f; }
+    .card.gpt .reset-time.expired { color: #d97a7a; }
     /* True crossfade, Apple style: old and new text are stacked in the same
        grid cell and travel together — the new layer fades in from a slight
        scale and blur while the old one fades out, so there is never an
@@ -251,6 +258,7 @@
     .countdown .layer { text-align: right; }
     .reset-time .layer { text-align: right; }
     .countdown .layer.party { font-size: 16px; line-height: 1.2; }
+
     @media (prefers-color-scheme: dark) {
         body { color: rgba(255, 255, 255, .87); }
         /* Dark mode: soften the hero glass edge — the light-mode white
@@ -265,11 +273,15 @@
         .countdown { background: rgba(120, 120, 128, .24); color: rgba(255, 255, 255, .87); }
         .status-dot { background: #30d158; }
         .status-dot.warn { background: #ffd60a; }
+        .status-dot.red { background: #ff453a; }
+        .status-dot.dead { background: #ffb3ab; }
         /* Dark spec: no pure-white text — the 56px clock is the biggest
            light area on the page, so it drops to 87% white like the
            body text. */
         .hero-glass { color: rgba(255, 255, 255, .87); }
-        .reset-time.expired { color: #cf8282; }
+        .reset-time.expiry { color: #d07a7a; }
+        .reset-time.expired { color: rgba(255, 255, 255, .87); }
+        .card.gpt .reset-time.expired { color: #d07a7a; }
         .card.expired .software, .card.expired .ai { color: #98989d; }
     }
     /* Smooth theme switch WITHOUT the View Transitions API: its
@@ -295,6 +307,7 @@
         :root { --sand-base: #0c1423; }
         .sand-bg { background: linear-gradient(135deg, #123b43, #423662, #663c52); }
     }
+
 </style>
 </head>
 <body>
@@ -302,7 +315,7 @@
 <div class="wrap">
     <h1>Token Quota</h1>
     <div class="hero">
-        <video src="images/hero-video.mp4?v=8" poster="images/forest-poster.jpg?v=8" muted loop playsinline webkit-playsinline preload="auto"></video>
+        <video src="images/hero-video.mp4?v=9" poster="images/forest-poster.jpg?v=8" muted loop playsinline webkit-playsinline preload="auto"></video>
         <img class="hero-fallback" src="images/forest-poster.jpg?v=8" alt="" aria-hidden="true">
         <div class="hero-glass">
             <div class="hero-date" id="hero-date"></div>
@@ -342,7 +355,8 @@
 const CARDS = [
     { software: "__SOFTWARE_1__", ai: "__AI_1__", start: "__START_1__", cycle: "__CYCLE_1__" },
     { software: "__SOFTWARE_2__", ai: "__AI_2__", start: "__START_2__", cycle: "__CYCLE_2__" },
-    { software: "__SOFTWARE_3__", ai: "__AI_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__" },
+    { software: "__SOFTWARE_3__", ai: "__AI_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__", cls: "gpt" },
+    { software: "__SOFTWARE_4__", ai: "__AI_4__", start: "__START_4__", cycle: "__CYCLE_4__" },
     // { software: "App name", ai: "AI name", start: "2027-01-01 00:00:00", cycle: "7d" },
 ];
 
@@ -422,9 +436,11 @@ function countdownText(t, now) {
     const d = Math.floor(min / 1440);
     const h = Math.floor(min % 1440 / 60);
     const m = min % 60;
-    if (d > 0) return d + 'd ' + h + 'h';
-    if (h > 0) return h + 'h ' + m + 'm';
-    return m + 'm';
+    const parts = [];
+    if (d > 0) parts.push(d + 'd');
+    if (h > 0) parts.push(h + 'h');
+    if (m > 0) parts.push(m + 'm');
+    return parts.join(' ') || '0m';
 }
 
 function fmtCountdown(ms) {
@@ -484,23 +500,30 @@ const items = CARDS
 // Dot color and blink rate, one rule for every card (no per-card
 // overrides): a card with an expiry date turns its dot yellow once the
 // expiry is within 30 days, and stays green before that; a card with no
-// expiry is green for good. The blink period has 7 steps, 0.25s-2s, one
-// step per whole day left until the card's target (the next reset, or the
-// expiry if it comes first): 7 days left blinks fastest (0.25s), 1 day
-// left slowest (2s). The nearer the reset, the lower the frequency. The
-// duration only changes when the card crosses a whole-day boundary, so
+// expiry is green for good. The blink period has 7 steps, 0.25s-2s: each
+// card's own reset cycle is split into 7 equal parts (7d -> 24h a part,
+// 24h -> ~3.4h a part), fastest just after a reset, slowest in the last
+// part before the next. The nearer the reset, the lower the frequency. The
+// duration only changes when the card crosses a part boundary, so
 // it is cheap to re-derive every minute — changing it restarts the
 // animation, so it must not be touched on every tick.
 const DOT_WARN_MS = 30 * 864e5;
 const DOT_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2];
 function dotPeriod(c, now) {
-    const days = (effectiveTarget(c, now).getTime() - now) / 864e5;
-    const step = Math.min(7, Math.max(1, 7 - Math.floor(days)));
-    return DOT_STEPS[step - 1];
+    // Split each card's own reset cycle into 7 equal parts: a 7d cycle
+    // steps every 24h, a 24h cycle every ~3.4h. Just after a reset the
+    // dot blinks fastest (0.25s); in the last seventh before the next
+    // reset it blinks slowest (2s).
+    const remain = effectiveTarget(c, now).getTime() - now;
+    const parts = Math.min(7, Math.max(1, Math.ceil(remain / c.period * 7)));
+    return DOT_STEPS[7 - parts];
 }
 function paintDotRatesFor(el, now, n) {
     const c = el._quota;
+    if (!c) return;
     el._dot.classList.toggle('warn', !!c.expires && (c.expires.getTime() - now) <= DOT_WARN_MS);
+    el._dot.classList.toggle('red', targetIsExpiry(c, effectiveTarget(c, now)));
+    el._rt.classList.toggle('expiry', !el._expired && targetIsExpiry(c, effectiveTarget(c, now)));
     if (el._expired) return;
     const p = dotPeriod(c, now);
     if (el._dotRate !== p) {
@@ -517,6 +540,7 @@ function paintDotRates(now) {
 for (const [i, c] of items.entries()) {
     const el = document.createElement('div');
     el.className = 'card';
+    if (c.cls) el.classList.add(c.cls);
     el.innerHTML =
         '<div class="head">' +
             '<span class="status-dot"></span>' +
@@ -549,8 +573,8 @@ for (const [i, c] of items.entries()) {
         : (remain0 > COUNTDOWN_WINDOW ? 'normal' : (remain0 > 0 ? 'counting' : 'party'));
     el._shownReset = el._expired ? c.expires
         : (el._chipState === 'party' ? new Date(el._target.getTime() + c.period) : el._target);
-    el._rtLabel.textContent = el._expired ? 'Expired'
-        : (targetIsExpiry(c, el._target) ? 'Expires' : 'Next reset');
+    el._rtLabel.textContent = el._expired ? (c.complete ? 'Completed' : 'Expired')
+        : (targetIsExpiry(c, el._target) ? (c.complete ? 'Completes' : 'Expires') : 'Next reset');
     if (el._expired) {
         const l = el._cd.querySelector('.layer');
         l.textContent = '⌛';
@@ -570,6 +594,7 @@ for (const [i, c] of items.entries()) {
 
 function paintColors() {
     document.querySelectorAll('.card').forEach(el => {
+        if (!el._quota) return;
         // The AI color lives on the name only, where color means identity.
         // The countdown chip is never tinted with it: color behind a time
         // would read as a status, not a name. A dead card's name is gray
@@ -579,15 +604,27 @@ function paintColors() {
     });
 }
 
-function sortCards() {
+// The first sort happens at page init: the cards are placed in their
+// sorted positions with no animation — they just sit where they belong.
+// The slide only plays when a later data refresh actually moves a card.
+let sortedOnce = false;
+function sortCards(animate = true) {
     // Reorder by target reset, soonest first, sliding cards smoothly (FLIP)
     const cards = [...box.children];
     const tops = new Map(cards.map(el => [el, el.getBoundingClientRect().top]));
     cards.sort((a, b) => {
-        // Live cards first, by next reset; expired cards last, by expiry
-        if (a._expired !== b._expired) return a._expired - b._expired;
-        return a._expired ? a._quota.expires - b._quota.expires : a._target - b._target;
+        // One rule for every card: live cards first, by next reset
+        // time — the longer until the target, the further back the
+        // card sinks. Expired cards last, by expiry.
+        const ae = !!a._expired, be = !!b._expired;
+        if (ae !== be) return ae - be;
+        if (ae) return a._quota.expires - b._quota.expires;
+        const at = a._target ? a._target.getTime() : Infinity;
+        const bt = b._target ? b._target.getTime() : Infinity;
+        return at - bt;
     }).forEach(el => box.appendChild(el));
+    if (!sortedOnce) { sortedOnce = true; return; }
+    if (!animate) return;
     for (const el of cards) {
         const dy = tops.get(el) - el.getBoundingClientRect().top;
         if (dy) {
@@ -606,6 +643,7 @@ function ensureTargets(now) {
     // reset — its target jumps a full cycle ahead, so the sort sinks it.
     let advanced = false;
     document.querySelectorAll('.card').forEach(el => {
+        if (!el._quota) return;
         if (el._expired || isExpired(el._quota, now)) return;
         if (now >= el._target.getTime() + CELEBRATION_MS) {
             el._target = effectiveTarget(el._quota, now);
@@ -641,6 +679,7 @@ function crossfade(elm, text, party) {
 }
 
 function renderCard(el, now) {
+    if (!el._quota) return;
     // A card can cross its expiry while the page is open: flip it dead here
     if (!el._expired && isExpired(el._quota, now)) {
         el._expired = true;
@@ -657,8 +696,8 @@ function renderCard(el, now) {
     }
     // The label follows the value: a reset is "Next reset", an expiry is
     // "Expires", a dead card is "Expired"
-    const label = el._expired ? 'Expired'
-        : (targetIsExpiry(el._quota, el._target) ? 'Expires' : 'Next reset');
+    const label = el._expired ? (el._quota.complete ? 'Completed' : 'Expired')
+        : (targetIsExpiry(el._quota, el._target) ? (el._quota.complete ? 'Completes' : 'Expires') : 'Next reset');
     if (el._rtLabel.textContent !== label) el._rtLabel.textContent = label;
     if (el._expired) {
         setLayerText(el._rt, fmtCST(el._shownReset));
@@ -904,6 +943,11 @@ setInterval(syncServerTime, 60000);
     // mid-play buffering.
     function isFullyBuffered() {
         if (!vid) return false;
+        // HAVE_ENOUGH_DATA (4): the browser estimates it can play through
+        // without stopping. On a phone the full 10MB download takes too
+        // long for the strict full-buffer gate to ever open, so this is
+        // the practical equivalent — no mid-play stutter in normal use.
+        if (vid.readyState >= 4) return true;
         var d = vid.duration;
         if (!isFinite(d) || d <= 0) return false;
         var b = vid.buffered;
@@ -914,7 +958,22 @@ setInterval(syncServerTime, 60000);
     // The static fallback (video cannot play at all) is exempt: it shows
     // the poster image, which needs no buffering.
     function tryReveal() {
-        if (!hero.classList.contains('hero--no-video') && !isFullyBuffered()) return false;
+        if (!hero.classList.contains('hero--no-video') && !isFullyBuffered()) {
+            // iOS never preloads: no video data has buffered yet (buffered is
+            // empty even though metadata loaded), so the gate can never open
+            // on its own and the tap does nothing. Kick off the load and
+            // reveal anyway; after the first play the video is cached and
+            // the normal gate applies.
+            var buffered = 0;
+            if (vid && vid.buffered && vid.buffered.length > 0) buffered = vid.buffered.end(vid.buffered.length - 1);
+            if (vid && buffered <= 0) {
+                vid.load();
+                hero.classList.add('hero--revealed');
+                playVid();
+                return true;
+            }
+            return false;
+        }
         hero.classList.add('hero--revealed');
         playVid();
         return true;
@@ -942,7 +1001,9 @@ setInterval(syncServerTime, 60000);
         });
     }
 })();
+
 </script>
-    <footer class="page-footer">__FOOTER__</footer>
+<footer class="page-footer">© 2026 Sunplace</footer>
+<div style="text-align:center;padding:8px 0 16px;"><img src="/i-create-ai-do.png?v=1" alt="I create, AI do" style="height:16px;width:auto;"></div>
 </body>
 </html>
