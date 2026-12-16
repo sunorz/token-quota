@@ -329,7 +329,7 @@
 
 // ============================================================
 // Card data: add, remove or edit cards here, one line per card.
-// Format: { software: "App name", ai: "AI name", start: "One known reset moment", cycle: "Period" }
+// Format: { ai: "AI name", agent: "AI Agent name", start: "One known reset moment", cycle: "Period" }
 //   start: any single reset moment you know, in Beijing time (CST),
 //          e.g. "2026-11-26 22:11:00".
 //   cycle: reset period — "7d" = 7 days, "24h" = 24 hours, "30d" = 30 days.
@@ -353,11 +353,11 @@
 // expiry is the target — there is no next reset at all.
 // ============================================================
 const CARDS = [
-    { software: "__APP_1__", ai: "__AGENT_1__", start: "__START_1__", cycle: "__CYCLE_1__" },
-    { software: "__APP_2__", ai: "__AGENT_2__", start: "__START_2__", cycle: "__CYCLE_2__" },
-    { software: "__APP_3__", ai: "__AGENT_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__", cls: "gpt" },
-    { software: "__APP_4__", ai: "__AGENT_4__", start: "__START_4__", cycle: "__CYCLE_4__" },
-    // { software: "App name", ai: "AI name", start: "2027-01-01 00:00:00", cycle: "7d" },
+    { ai: "__AI_1__", agent: "__AGENT_1__", start: "__START_1__", cycle: "__CYCLE_1__" },
+    { ai: "__AI_2__", agent: "__AGENT_2__", start: "__START_2__", cycle: "__CYCLE_2__" },
+    { ai: "__AI_3__", agent: "__AGENT_3__", start: "__START_3__", cycle: "__CYCLE_3__", expires: "__EXPIRES_3__", cls: "gpt" },
+    { ai: "__AI_4__", agent: "__AGENT_4__", start: "__START_4__", cycle: "__CYCLE_4__" },
+    // { ai: "AI name", agent: "AI Agent name", start: "2027-01-01 00:00:00", cycle: "7d" },
 ];
 
 const box = document.getElementById('cards');
@@ -469,7 +469,7 @@ const AI_COLOR_PAIRS = [
 ];
 const aiIndex = {};
 for (const c of CARDS) {
-    if (!(c.ai in aiIndex)) aiIndex[c.ai] = Object.keys(aiIndex).length;
+    if (!(c.agent in aiIndex)) aiIndex[c.agent] = Object.keys(aiIndex).length;
 }
 const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
 // Effective theme: the OS setting, full stop — there is no manual
@@ -549,8 +549,8 @@ for (const [i, c] of items.entries()) {
         '</div>' +
         '<div class="reset-row"><span class="reset-label">Next reset</span>' +
         '<span class="reset-time"><span class="layer show"></span></span></div>';
-    el.querySelector('.software').textContent = c.software;
-    el.querySelector('.ai').textContent = c.ai;
+    el.querySelector('.software').textContent = c.ai;
+    el.querySelector('.ai').textContent = c.agent;
     el._quota = c;
     el._expired = isExpired(c, Date.now());
     el._target = el._expired ? c.expires : initialTarget(c, Date.now());
@@ -600,7 +600,7 @@ function paintColors() {
         // would read as a status, not a name. A dead card's name is gray
         // instead, so clear any inline color and let the CSS rule show.
         if (el._expired) el._aiEl.style.color = '';
-        else el._aiEl.style.color = aiColorOf(el._quota.ai);
+        else el._aiEl.style.color = aiColorOf(el._quota.agent);
     });
 }
 
